@@ -112,5 +112,5 @@ sudo cp ~/repos/dotfiles/keyd.conf /etc/keyd/default.conf
 sudo keyd reload
 ```
 
-If GNOME also remaps Caps Lock (Tweaks → Keyboard → Additional Layout Options, e.g. `caps:swapescape`), turn that
+If GNOME also remaps Caps Lock (Tweaks -> Keyboard -> Additional Layout Options, e.g. `caps:swapescape`), turn that
 off so the two don't conflict. To undo, remove `/etc/keyd/default.conf` and run `sudo keyd reload`.

@@ -14,7 +14,7 @@ let
   # torch, ...) need libstdc++ and zlib from nix. LD_LIBRARY_PATH is set only for python
   # (and venvs made from it): set globally it breaks Ubuntu's own C++ programs.
   python =
-    (pkgs.python311.withPackages (
+    (pkgs.python312.withPackages (
       ps: with ps; [
         numpy
         requests
@@ -83,7 +83,7 @@ in
     rustup
     shellcheck
     shfmt
-    silver-searcher
+    silver-searcher-ng
     sox
     tmux
     traceroute
