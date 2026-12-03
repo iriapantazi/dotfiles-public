@@ -291,6 +291,50 @@ let g:ale_fixers={
 \}
 let g:ale_linters_explicit = 1
 let g:ale_fix_on_save = 1 " will change things automatically
+" ALE rewrites the whole buffer after fixing, so vim keeps the cursor on the same
+" line number even when the fixer added or removed lines above it. Before the
+" fixers run, save the view and the text; after, diff old against new text and
+" move the cursor (and the top of the window) by the lines added/removed above it.
+function! s:AleFixPre() abort
+  let w:ale_fix_view = winsaveview()
+  let w:ale_fix_lines = getline(1, '$')
+endfunction
+function! s:AleFixPost() abort
+  if !exists('w:ale_fix_view') | return | endif
+  let l:view = w:ale_fix_view
+  let l:old = w:ale_fix_lines
+  unlet w:ale_fix_view w:ale_fix_lines
+  let l:new = getline(1, '$')
+  let l:idx = l:view.lnum - 1 " 0-based cursor line in the old text
+  let l:new_idx = -1
+  let l:shift = 0
+  if l:old !=# l:new
+    for l:h in diff(l:old, l:new, #{output: 'indices'})
+      if l:h.from_idx + l:h.from_count <= l:idx
+        " change entirely above the cursor
+        let l:shift += l:h.to_count - l:h.from_count
+      elseif l:h.from_idx <= l:idx
+        " the cursor line itself changed: stay at the same offset in the hunk
+        let l:new_idx = l:h.to_idx + min([l:idx - l:h.from_idx, max([l:h.to_count - 1, 0])])
+        break
+      else
+        break
+      endif
+    endfor
+  endif
+  if l:new_idx < 0
+    let l:new_idx = l:idx + l:shift
+  endif
+  let l:delta = l:new_idx - l:idx
+  let l:view.lnum = min([l:new_idx + 1, line('$')])
+  let l:view.topline = max([1, l:view.topline + l:delta])
+  call winrestview(l:view)
+endfunction
+augroup ale_keep_view
+  autocmd!
+  autocmd User ALEFixPre call s:AleFixPre()
+  autocmd User ALEFixPost call s:AleFixPost()
+augroup END
 let g:ale_completion_enabled = 0  " Disable ALE completion to avoid conflicts
 let g:ale_hover_cursor = 0 " use hover from vim-lsp
 let g:ale_markdown_markdownlint_executable = 'markdownlint-cli2'
@@ -416,6 +460,34 @@ hi VimwikiHeader3 cterm=bold ctermfg=blue
 hi VimwikiHeader4 cterm=bold ctermfg=lightgreen
 hi VimwikiHeader5 cterm=bold ctermfg=brown
 hi VimwikiHeader6 cterm=bold ctermfg=green
+
+" Align every markdown table on save. vimwiki's auto format only runs on
+" InsertLeave, so rows changed in normal mode or pasted in stay misaligned.
+" Skips lines inside ``` code blocks.
+function! s:AlignMdTables() abort
+  if !exists(':VimwikiTableAlignQ') | return | endif
+  let l:view = winsaveview()
+  let l:in_code = 0
+  let l:lnum = 1
+  while l:lnum <= line('$')
+    let l:line = getline(l:lnum)
+    if l:line =~# '^\s*```'
+      let l:in_code = !l:in_code
+    elseif !l:in_code && l:line =~# '^\s*|'
+      call cursor(l:lnum, 1)
+      silent! VimwikiTableAlignQ
+      while l:lnum < line('$') && getline(l:lnum + 1) =~# '^\s*|'
+        let l:lnum += 1
+      endwhile
+    endif
+    let l:lnum += 1
+  endwhile
+  call winrestview(l:view)
+endfunction
+augroup md_table_align
+  autocmd!
+  autocmd BufWritePre *.md call s:AlignMdTables()
+augroup END
 
 " Section: NERDTree
 nnoremap <leader>t :NERDTreeToggle<CR>
